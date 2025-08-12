@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Perfect Translator</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css"/>
+<style>
+:root {
+  --bg: #061226;
+  --card-bg: rgba(10, 20, 35, 0.85);
+  --text: #fff;
+  --accent1: #ff7eb3;
+  --accent2: #65d4ff;
+  --mic-active: #ff4d4d;
+}
+body {
+  background: var(--bg) url('https://i.pinimg.com/originals/c0/29/77/c0297792ab96bd4e641d5aa971062c7e.gif') no-repeat center top/cover;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: 'Poppins', sans-serif;
+  color: var(--text);
+  padding: 20px;
+}
+.container {
+  background: var(--card-bg);
+  padding: 20px;
+  border-radius: 12px;
+  max-width: 850px;
+  width: 100%;
+  box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+}
+.row {
+  display: flex;
+  gap: 10px;
+}
+textarea {
+  flex: 1;
+  height: 150px;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  resize: none;
+  background: rgba(255,255,255,0.05);
+  color: var(--text);
+  font-size: 1rem;
+}
+.controls {
+  display: flex;
+  justify-content: space-between;
+  margin: 8px 0;
+}
+select {
+  padding: 6px;
+  border-radius: 6px;
+  border: none;
+}
+button {
+  border: none;
+  padding: 10px;
+  color: #fff;
+  font-size: 1rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.btn-translate {
+  width: 100%;
+  background: linear-gradient(90deg, var(--accent1), var(--accent2));
+  margin-bottom: 8px;
+}
+.btn-mic {
+  width: 100%;
+  background: var(--accent2);
+  transition: background 0.3s;
+}
+.icon-btn {
+  background: none;
+  color: var(--text);
+  font-size: 1.2rem;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="row">
+    <textarea id="inputText" placeholder="Enter text"></textarea>
+    <textarea id="outputText" placeholder="Translation" readonly></textarea>
+  </div>
+  <div class="controls">
+    <div>
+      <button class="icon-btn" onclick="speakText('input')"><i class="fas fa-volume-up"></i></button>
+      <button class="icon-btn" onclick="copyText('input')"><i class="fas fa-copy"></i></button>
+      <select id="sourceLang"></select>
+    </div>
+    <button class="icon-btn" onclick="swapLangs()"><i class="fas fa-exchange-alt"></i></button>
+    <div>
+      <select id="targetLang"></select>
+      <button class="icon-btn" onclick="speakText('output')"><i class="fas fa-volume-up"></i></button>
+      <button class="icon-btn" onclick="copyText('output')"><i class="fas fa-copy"></i></button>
+    </div>
+  </div>
+  <button class="btn-translate" onclick="translateText()">Translate Text</button>
+  <button class="btn-mic" onclick="startListening()" id="micBtn"><i class="fas fa-microphone"></i> Microphone</button>
+</div>
+
+<script>
+const LANGUAGES = {
+  "auto": "Auto-detect",
+  "en": "English",
+  "hi": "Hindi",
+  "as": "Assamese",
+  "bn": "Bengali",
+  "bodo": "Bodo",
+  "mni": "Manipuri (Meitei)",
+  "lus": "Mizo",
+  "kha": "Khasi",
+  "ne": "Nepali",
+  "or": "Odia",
+  "gu": "Gujarati",
+  "pa": "Punjabi",
+  "ta": "Tamil",
+  "te": "Telugu",
+  "kn": "Kannada",
+  "ml": "Malayalam",
+  "ur": "Urdu",
+  "es": "Spanish",
+  "fr": "French",
+  "de": "German",
+  "it": "Italian",
+  "ru": "Russian",
+  "zh-CN": "Chinese (Simplified)",
+  "ja": "Japanese",
+  "ko": "Korean",
+  "ar": "Arabic",
+  "pt": "Portuguese"
+};
+
+const srcSelect = document.getElementById("sourceLang");
+const tgtSelect = document.getElementById("targetLang");
+
+for (let code in LANGUAGES) {
+  let opt1 = document.createElement("option");
+  opt1.value = code; opt1.textContent = LANGUAGES[code];
+  srcSelect.appendChild(opt1);
+  let opt2 = document.createElement("option");
+  opt2.value = code; opt2.textContent = LANGUAGES[code];
+  tgtSelect.appendChild(opt2);
+}
+srcSelect.value = "auto";
+tgtSelect.value = "hi";
+
+async function translateText() {
+  const text = document.getElementById("inputText").value.trim();
+  if (!text) return alert("Enter text first!");
+
+  let sourceLang = srcSelect.value;
+  const targetLang = tgtSelect.value;
+
+  if (sourceLang === "auto") {
+    try {
+      const detectRes = await fetch("https://libretranslate.de/detect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q: text })
+      });
+      const detected = await detectRes.json();
+      sourceLang = detected[0]?.language || "en";
+    } catch (err) {
+      console.warn("Detection failed, defaulting to EN", err);
+      sourceLang = "en";
+    }
+  }
+
+  try {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sourceLang}|${targetLang}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data?.responseData?.translatedText) {
+      document.getElementById("outputText").value = data.responseData.translatedText;
+    } else {
+      throw new Error("No translation");
+    }
+  } catch (err) {
+    console.warn("MyMemory failed, using LibreTranslate", err);
+    try {
+      const res = await fetch("https://libretranslate.de/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q: text, source: sourceLang, target: targetLang })
+      });
+      const data = await res.json();
+      document.getElementById("outputText").value = data.translatedText || "Translation failed.";
+    } catch (e) {
+      alert("Both translation services failed.");
+    }
+  }
+}
+
+function swapLangs() {
+  const temp = srcSelect.value;
+  srcSelect.value = tgtSelect.value;
+  tgtSelect.value = temp;
+  const inText = document.getElementById("inputText").value;
+  const outText = document.getElementById("outputText").value;
+  document.getElementById("inputText").value = outText;
+  document.getElementById("outputText").value = inText;
+}
+
+function copyText(which) {
+  const textArea = which === 'input' ? document.getElementById("inputText") : document.getElementById("outputText");
+  navigator.clipboard.writeText(textArea.value).then(() => {
+    alert("Copied to clipboard!");
+  });
+}
+
+function speakText(which) {
+  const textArea = which === 'input' ? document.getElementById("inputText") : document.getElementById("outputText");
+  const utterance = new SpeechSynthesisUtterance(textArea.value);
+  speechSynthesis.speak(utterance);
+}
+
+function startListening() {
+  if (!('webkitSpeechRecognition' in window)) {
+    return alert("Speech recognition not supported in this browser.");
+  }
+  const micBtn = document.getElementById("micBtn");
+  const recognition = new webkitSpeechRecognition();
+  recognition.lang = srcSelect.value === "auto" ? "en-US" : srcSelect.value;
+  recognition.interimResults = false;
+
+  recognition.onstart = () => {
+    micBtn.textContent = "🎤 Listening...";
+    micBtn.style.background = "var(--mic-active)";
+  };
+
+  recognition.onresult = (event) => {
+    document.getElementById("inputText").value = event.results[0][0].transcript;
+  };
+
+  recognition.onerror = (event) => {
+    alert("Speech recognition error: " + event.error);
+  };
+
+  recognition.onend = () => {
+    micBtn.textContent = "🎤 Microphone";
+    micBtn.style.background = "var(--accent2)";
+  };
+
+  recognition.start();
+}
+</script>
+</body>
+</html>
